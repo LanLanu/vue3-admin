@@ -93,6 +93,15 @@ function escapeAttr(text) {
     .replace(/"/g, "&quot;");
 }
 
+// 解码 HTML 实体（&lt; → <，&amp; → & 等）。marked 已把代码块里的特殊字符转义过，
+// 在交给 highlight.js 前必须先还原成原始代码文本，否则 hljs 会二次转义，
+// 页面上会显示 &lt; 而不是 <
+function decodeEntities(escaped) {
+  const ta = document.createElement("textarea");
+  ta.innerHTML = escaped;
+  return ta.value;
+}
+
 // 用 highlight.js 对代码做高亮；识别语言就用该语言规则，否则自动检测
 function highlightCode(code, lang) {
   const safe = code.replace(/\n$/, "");
@@ -151,7 +160,8 @@ function renderContent(m) {
   html = html.replace(
     /<pre><code class="language-(\w+)">([\s\S]*?)<\/code><\/pre>/g,
     function (match, lang, codeHtml) {
-      const rawCode = codeHtml.replace(/<[^>]*>/g, "");
+      // marked 已把 < > 等转义成 &lt; &gt;，先还原成原始代码再高亮（避免二次转义）
+      const rawCode = decodeEntities(codeHtml);
       return codeBlockHtml(rawCode, lang);
     },
   );
@@ -159,7 +169,7 @@ function renderContent(m) {
   html = html.replace(
     /<pre><code>([\s\S]*?)<\/code><\/pre>/g,
     function (match, codeHtml) {
-      const rawCode = codeHtml.replace(/<[^>]*>/g, "");
+      const rawCode = decodeEntities(codeHtml);
       return codeBlockHtml(rawCode, "text");
     },
   );

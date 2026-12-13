@@ -6,6 +6,7 @@ import AutoImport from "unplugin-auto-import/vite"; // 自动导入 API（ref、
 import Components from "unplugin-vue-components/vite"; // 自动注册组件（如 Element Plus），模板中直接使用
 import { ElementPlusResolver } from "unplugin-vue-components/resolvers"; // Element Plus 解析器，配合上面两个插件按需加载
 import { createHtmlPlugin } from "vite-plugin-html"; // 处理 index.html：支持变量注入、HTML 压缩
+import viteCompression from "vite-plugin-compression";
 const timeStamp = new Date().getTime(); // 构建时戳，附加到文件名，防止浏览器缓存旧资源
 
 // https://vite.dev/config/
@@ -19,7 +20,15 @@ export default defineConfig(({ mode }) => {
 
     plugins: [
       vue(), // 启用 Vue 编译器
-
+      // gzip预压缩
+      viteCompression({
+        verbose: true, // 控制台输出压缩日志：哪些文件被压缩、压缩比例，打包时看日志排查
+        disable: false, // 是否关闭压缩
+        threshold: 10240, // 只有文件大小 >10KB 的才生成gz；小文件压缩后收益很小，甚至变大，跳过
+        algorithm: "gzip", // 使用gzip算法；另一个常用是 'brotliCompress'（brotli压缩率更高）
+        ext: ".gz", // 压缩产物后缀，打包dist里多出 xxx.js.gz / xxx.css.gz
+        deleteOriginFile: false, // false：同时保留原始 xxx.js 和 xxx.js.gz；true只留gz，浏览器不支持gzip就直接挂，生产一定false
+      }),
       AutoImport({
         resolvers: [ElementPlusResolver()], // 自动导入 Element Plus 的 API（如 ElMessage、ElLoading）
       }),
@@ -130,24 +139,56 @@ export default defineConfig(({ mode }) => {
         compress: {
           drop_console: true, // 移除所有 console 语句
           drop_debugger: true, // 移除 debugger 语句
+          // drop_console: ['log','info'], // 只删除 log info，保留warn error
+          dead_code: true, // 移除永远不会执行的死代码
+          collapse_vars: true, // 折叠变量
+          reduce_vars: true, // 提取重复静态值，减少代码体积
         },
+        format: {
+          comments: false, // 删除所有注释
+          beautify: false, // 不美化代码，压缩
+        },
+        mangle: {
+          safari10: true,
+        },
+        // 输出配置
+        // output: {
+        //   comments: false, // 删除所有注释
+        //   // comments: /^@license/i, // 保留license版权注释
+        // },
       },
       rollupOptions: {
         output: {
           // 手动分包：将第三方库拆成独立 chunk，利用浏览器长期缓存
           // vue 单独一块；lodash/axios 合并为 vendor；其余保持默认
           manualChunks(id) {
-            if (!id.includes("node_modules")) return; // 只处理第三方依赖
-            const modulesPath = id.split("node_modules/")[1];
-            if (!modulesPath) return;
-            const pkgName = modulesPath.split("/")[0]; // 取包名（如 vue、lodash）
-            if (pkgName === "vue") return "vue";
-            if (pkgName === "lodash" || pkgName === "axios") return "vendor";
+            if (id.includes("node_modules")) {
+              // 核心框架单独chunk
+              if (id.includes("vue")) return "vue-core";
+              // 重型库单独拆
+              if (id.includes("echarts")) return "echarts";
+              if (id.includes("xlsx")) return "xlsx";
+              // 其余第三方全部合并到vendor
+              return "vendor";
+            }
+            // 第三方依赖使用 vite rollupOptions 的 manualChunks 做半自动分包：核心框架、体积较大重型库如 echarts、xlsx 单独拆成独立 chunk，剩下小型第三方依赖统一合并到 vendor
+            // if (!id.includes("node_modules")) return; // 只处理第三方依赖
+            // const modulesPath = id.split("node_modules/")[1];
+            // if (!modulesPath) return;
+            // const pkgName = modulesPath.split("/")[0]; // 取包名（如 vue、lodash）
+            // if (pkgName === "vue") return "vue";
+            // if (pkgName === "lodash" || pkgName === "axios") return "vendor";
           },
+
           // 输出文件命名：带 hash + 构建时戳，内容变更时文件名变化，破坏浏览器缓存
-          chunkFileNames: `js/[name]-[hash].${timeStamp}.js`, // 分包命名
-          entryFileNames: `js/[name]-[hash].${timeStamp}.js`, // 入口文件命名
-          assetFileNames: `assets/[name]-[hash].${timeStamp}.[ext]`, // 其他静态资源（CSS、图片等）命名，[ext] 为扩展名
+          // 每次打包 timeStamp 都会变，**哪怕代码完全没改动，文件名也变，浏览器缓存直接失效**
+          // 只用 `[hash]`，hash 由文件内容生成，内容不变 hash 不变，利用长缓存。
+          chunkFileNames: `js/[name]-[hash].js`, // 分包命名
+          entryFileNames: `js/[name]-[hash].js`, // 入口文件命名
+          assetFileNames: `assets/[name]-[hash].[ext]`, // 其他静态资源（CSS、图片等）命名，[ext] 为扩展名
+          // chunkFileNames: `js/[name]-[hash].${timeStamp}.js`, // 分包命名
+          // entryFileNames: `js/[name]-[hash].${timeStamp}.js`, // 入口文件命名
+          // assetFileNames: `assets/[name]-[hash].${timeStamp}.[ext]`, // 其他静态资源（CSS、图片等）命名，[ext] 为扩展名
         },
       },
     },

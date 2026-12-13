@@ -637,6 +637,8 @@ watch(
 </script>
 
 <style scoped lang="scss">
+@media (screen-spanning: single-fold-horizontal) {
+}
 .chatroom {
   display: flex;
   flex-direction: column;

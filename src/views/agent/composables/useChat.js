@@ -27,12 +27,14 @@ export function useChat() {
     return raw ? JSON.parse(raw) : [];
   }
 
-  // 把当前消息写入 localStorage：每条截断到 2000 字、只保留最近 40 条，防止超量
+  // 把当前消息写入 localStorage：每条截断到 10000 字、只保留最近 40 条，防止超量
+  // 截断过短(如 2000 字)会导致刷新后恢复的历史回答被砍成半句；10000 字 × 40 条约 40 万字符，
+  // 远低于 localStorage ~5MB 上限，日常聊天不会触发配额问题
   function saveHistory() {
     const msgs = messages.value
       .map((m) => ({
         role: m.role,
-        content: m.content.slice(0, 2000),
+        content: m.content.slice(0, 10000),
       }))
       .slice(-40);
     localStorage.setItem("agent_history", JSON.stringify(msgs));

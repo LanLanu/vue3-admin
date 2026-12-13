@@ -217,9 +217,9 @@ const statusTagMap = {
 const handleChange = async (val) => {
   const file = val.raw;
   //   console.log(">>>>>val", val);
-  if (!limitConditions(file)) {
-    return;
-  }
+  // if (!limitConditions(file)) {
+  //   return;
+  // }
   calulateMD5(file, file.uid);
 };
 // TOOD 限制上传速度最大200kb,中断上传文件请求和worker线程
