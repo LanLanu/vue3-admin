@@ -79,7 +79,9 @@ export function formatSizeBytes(sizeBytes) {
  */
 function getChunkSize(fileSize) {
   const MIN_CHUNK = 2 * 1024 * 1024; // 最小分片 2MB，不能更小，否则请求太多
-  const MAX_CHUNK = 20 * 1024 * 1024; // 最大分片 20MB，不能超过后端nginx限制
+  // 后端 multer 限制 20MB（busboy 边界包含：正好 20MB 也会拒收），
+  // 这里取 10MB 留足余量，保证任何分片都不会触发 LIMIT_FILE_SIZE
+  const MAX_CHUNK = 15 * 1024 * 1024;
   // 策略：总文件越大，分片适当变大；保证分片数量在 10~50 片区间最合适
   let chunkSize = Math.ceil(fileSize / 30);
 
